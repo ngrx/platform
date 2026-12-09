@@ -1,6 +1,6 @@
 # require-super-ondestroy
 
-Overridden ngOnDestroy method in component stores require a call to super.ngOnDestroy().
+When overriding `ngOnDestroy()` in a component store, call `super.ngOnDestroy()`.
 
 - **Type**: problem
 - **Fixable**: No
