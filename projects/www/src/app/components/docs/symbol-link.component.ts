@@ -1,8 +1,9 @@
-import { Overlay } from '@angular/cdk/overlay';
+import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import {
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   Injector,
   inject,
@@ -10,9 +11,18 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { NavigationStart, Router, RouterLink } from '@angular/router';
 import { CanonicalReference, ParsedCanonicalReference } from '@ngrx-io/shared';
-import { EMPTY, Observable, fromEvent, switchMap, takeUntil } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  filter,
+  from,
+  fromEvent,
+  merge,
+  switchMap,
+  takeUntil,
+} from 'rxjs';
 import {
   SYMBOl_POPOVER_REF,
   SymbolPopoverComponent,
@@ -44,7 +54,10 @@ import { ReferenceService } from '@ngrx-io/app/reference/reference.service';
 export class SymbolLinkComponent {
   injector = inject(Injector);
   overlay = inject(Overlay);
+  destroyRef = inject(DestroyRef);
+  router = inject(Router);
   referenceService = inject(ReferenceService);
+  activeOverlay?: OverlayRef;
   internalSymbolLink =
     viewChild<ElementRef<HTMLAnchorElement>>('internalSymbolLink');
   reference = input<CanonicalReference>('@ngrx/store!Store:class');
@@ -92,6 +105,22 @@ export class SymbolLinkComponent {
   });
 
   constructor() {
+    const closeActiveOverlay = () => {
+      this.activeOverlay?.dispose();
+      this.activeOverlay = undefined;
+    };
+
+    this.destroyRef.onDestroy(closeActiveOverlay);
+
+    this.router.events
+      .pipe(
+        filter(
+          (event): event is NavigationStart => event instanceof NavigationStart
+        ),
+        takeUntilDestroyed()
+      )
+      .subscribe(closeActiveOverlay);
+
     toObservable(this.internalSymbolLink)
       .pipe(
         switchMap((linkRef) => {
@@ -100,47 +129,69 @@ export class SymbolLinkComponent {
           const link = linkRef.nativeElement;
 
           return fromEvent(link, 'mouseenter').pipe(
-            switchMap(() =>
-              this.referenceService.loadFromCanonicalReference(
-                this.parsedReference().referenceString
-              )
-            ),
-            switchMap((apiMemberSummary) => {
-              const overlay = this.overlay.create({
-                positionStrategy: this.overlay
-                  .position()
-                  .flexibleConnectedTo(link)
-                  .withPositions([
-                    {
-                      originX: 'center',
-                      originY: 'bottom',
-                      overlayX: 'center',
-                      overlayY: 'top',
-                    },
-                  ]),
-                hasBackdrop: false,
-                scrollStrategy: this.overlay.scrollStrategies.close(),
-              });
-              const injector = Injector.create({
-                parent: this.injector,
-                providers: [
-                  {
-                    provide: SYMBOl_POPOVER_REF,
-                    useValue: apiMemberSummary,
-                  },
-                ],
-              });
-              const componentPortal = new ComponentPortal(
-                SymbolPopoverComponent,
-                null,
-                injector
+            switchMap(() => {
+              const leave$ = fromEvent(link, 'mouseleave');
+
+              return from(
+                this.referenceService.loadFromCanonicalReference(
+                  this.parsedReference().referenceString
+                )
+              ).pipe(
+                takeUntil(leave$),
+                switchMap((apiMemberSummary) => {
+                  closeActiveOverlay();
+
+                  const overlay = this.overlay.create({
+                    positionStrategy: this.overlay
+                      .position()
+                      .flexibleConnectedTo(link)
+                      .withPositions([
+                        {
+                          originX: 'center',
+                          originY: 'bottom',
+                          overlayX: 'center',
+                          overlayY: 'top',
+                        },
+                      ]),
+                    hasBackdrop: false,
+                    scrollStrategy: this.overlay.scrollStrategies.close(),
+                  });
+                  this.activeOverlay = overlay;
+                  const injector = Injector.create({
+                    parent: this.injector,
+                    providers: [
+                      {
+                        provide: SYMBOl_POPOVER_REF,
+                        useValue: apiMemberSummary,
+                      },
+                    ],
+                  });
+                  const componentPortal = new ComponentPortal(
+                    SymbolPopoverComponent,
+                    null,
+                    injector
+                  );
+                  const overlayElement = overlay.overlayElement;
+
+                  overlay.attach(componentPortal);
+
+                  return new Observable<void>(() => {
+                    return () => {
+                      overlay.dispose();
+                      if (this.activeOverlay === overlay) {
+                        this.activeOverlay = undefined;
+                      }
+                    };
+                  }).pipe(
+                    takeUntil(
+                      merge(
+                        fromEvent(link, 'mouseleave'),
+                        fromEvent(overlayElement, 'mouseleave')
+                      )
+                    )
+                  );
+                })
               );
-
-              return new Observable(() => {
-                overlay.attach(componentPortal);
-
-                return () => overlay.detach();
-              }).pipe(takeUntil(fromEvent(link, 'mouseleave')));
             })
           );
         }),

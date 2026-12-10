@@ -52,6 +52,11 @@ import { CodeHighlightPipe } from './code-highlight.pipe';
         left: 8px;
         color: transparent;
         white-space: pre;
+        pointer-events: none;
+      }
+
+      .links ngrx-symbol-link {
+        pointer-events: auto;
       }
 
       ngrx-symbol-excerpt-group > :host .links {
