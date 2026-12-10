@@ -294,6 +294,44 @@ selectTotal.release();
 
 </ngrx-code-example>
 
+## Customizing memoization with createSelectorFactory
+
+By default, `createSelector` memoizes projector inputs and results using reference equality (`===`). A projector that returns a new array or object on each invocation is treated as a new value even when the contents match the previous result. Downstream selectors and subscribers can rerun or emit more often than necessary.
+
+[`createSelectorFactory`](api/store/createSelectorFactory) builds selectors with a custom memoization strategy. [`resultMemoize`](api/store/resultMemoize) wraps a projector so arguments still use reference equality while the projector result is compared with a custom equality function.
+
+When projector results are collections with stable contents, a result comparator can reuse the previous reference:
+
+<ngrx-code-example header="selectors.ts">
+
+```ts
+import { createSelectorFactory, resultMemoize } from '@ngrx/store';
+
+function isCollectionResultEqual(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return (
+      a.length === b.length && a.every((item) => b.includes(item))
+    );
+  }
+  return a === b;
+}
+
+const createArrayResultSelector = createSelectorFactory((projector) =>
+  resultMemoize(projector, isCollectionResultEqual)
+);
+
+export const selectFilteredItems = createArrayResultSelector(
+  selectItems,
+  selectFilter,
+  (items, filter) =>
+    items.filter((item) => item.startsWith(filter.by))
+);
+```
+
+</ngrx-code-example>
+
+Additional memoization strategies (for example comparing selector arguments with a custom function) can pass a fully configured memoizer to `createSelectorFactory`, as described in the API reference for [`defaultMemoize`](api/store/defaultMemoize).
+
 ## Using Store Without Type Generic
 
 The most common way to select information from the store is to use a selector function defined with `createSelector`. TypeScript is able to automatically infer types from `createSelector`, which reduces the need to provide the shape of the state to `Store` via a generic argument.
