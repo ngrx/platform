@@ -190,52 +190,31 @@ export const booksFeature = createFeature({
 
 ## Feature registration
 
-Registering the feature reducer in the store can be done by passing the entire feature object to the `StoreModule.forFeature` method:
+Register a feature with the standalone `provideState()` API. This makes the feature reducer and its generated selectors available to the application.
 
-<ngrx-code-example header="books.module.ts">
+For a feature that should be available throughout the application from startup, register it in the application configuration:
 
-```ts
-import { NgModule } from '@angular/core';
-import { StoreModule } from '@ngrx/store';
-
-import { booksFeature } from './books.reducer';
-
-@NgModule({
-  imports: [StoreModule.forFeature(booksFeature)],
-})
-export class BooksModule {}
-```
-
-</ngrx-code-example>
-
-### Using the Standalone API
-
-Registering the feature can be done using the standalone APIs if you are bootstrapping an Angular application using standalone features.
-
-<ngrx-code-example header="main.ts">
+<ngrx-code-example header="app.config.ts">
 
 ```ts
-import { bootstrapApplication } from '@angular/platform-browser';
+import { ApplicationConfig } from '@angular/core';
 import { provideStore, provideState } from '@ngrx/store';
-
-import { AppComponent } from './app.component';
 import { booksFeature } from './books.reducer';
 
-bootstrapApplication(AppComponent, {
+export const appConfig: ApplicationConfig = {
   providers: [provideStore(), provideState(booksFeature)],
-});
+};
 ```
 
 </ngrx-code-example>
 
-Feature states can also be registered in the `providers` array of the route config.
+Feature states can also be registered in the `providers` array of a route config. This is useful when the feature should be loaded with a particular route:
 
 <ngrx-code-example header="books-routes.ts">
 
 ```ts
 import { Route } from '@angular/router';
 import { provideState } from '@ngrx/store';
-
 import { booksFeature } from './books.reducer';
 
 export const routes: Route[] = [
@@ -244,6 +223,25 @@ export const routes: Route[] = [
     providers: [provideState(booksFeature)],
   },
 ];
+```
+
+</ngrx-code-example>
+
+### For NgModule-based applications
+
+For applications using `NgModule`, register the feature object with `StoreModule.forFeature()`:
+
+<ngrx-code-example header="books.module.ts">
+
+```ts
+import { NgModule } from '@angular/core';
+import { StoreModule } from '@ngrx/store';
+import { booksFeature } from './books.reducer';
+
+@NgModule({
+  imports: [StoreModule.forFeature(booksFeature)],
+})
+export class BooksModule {}
 ```
 
 </ngrx-code-example>
