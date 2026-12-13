@@ -4,7 +4,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Action, StoreModule, Store } from '@ngrx/store';
 import { Actions, EffectsModule } from '@ngrx/effects';
 
-import { Observable, of, throwError, timer } from 'rxjs';
+import {
+  firstValueFrom,
+  Observable,
+  of,
+  Subject,
+  throwError,
+  timer,
+} from 'rxjs';
 import { delay, filter, mergeMap, tap, withLatestFrom } from 'rxjs/operators';
 
 import { commandDispatchTest } from '../dispatchers/entity-dispatcher.spec';
@@ -422,45 +429,35 @@ describe('EntityCollectionService', () => {
           .subscribe(expectErrorToBe(error, { done, fail }));
       }));
 
-    it('can handle out-of-order save results', () =>
-      new Promise<void>((done) => {
-        const hero1 = { id: 1, name: 'A' } as Hero;
-        const hero2 = { id: 2, name: 'B' } as Hero;
-        let successActionCount = 0;
-        const delayMs = 5;
-        let responseDelay = delayMs;
-        const savedHeroes: Hero[] = [];
+    it('can handle out-of-order save results', async () => {
+      const hero1 = { id: 1, name: 'A' } as Hero;
+      const hero2 = { id: 2, name: 'B' } as Hero;
+      const savedHeroes: Hero[] = [];
+      const pendingSaves: Record<number, Subject<Hero>> = {};
 
-        successActions$.pipe(delay(1)).subscribe((act) => {
-          successActionCount += 1;
-          if (successActionCount === 2) {
-            // Confirm hero2 actually saved before hero1
-            expect(savedHeroes).toEqual([hero2, hero1]);
-            done();
-          }
-        });
+      dataService.add.mockImplementation((data: Hero) => {
+        const pendingSave = new Subject<Hero>();
+        pendingSaves[data.id] = pendingSave;
+        return pendingSave.pipe(tap((hero) => savedHeroes.push(hero)));
+      });
 
-        // dataService.add returns odd responses later than even responses
-        // so add of hero2 should complete before add of hero1
-        dataService['add'].mockImplementation((data: Hero) => {
-          const result = of(data).pipe(
-            delay(responseDelay),
-            tap((h) => savedHeroes.push(h))
-          );
-          responseDelay = delayMs === responseDelay ? 1 : responseDelay;
-          return result;
-        });
+      const completeSave = (hero: Hero) => {
+        const pendingSave = pendingSaves[hero.id];
+        pendingSave.next(hero);
+        pendingSave.complete();
+      };
 
-        // Save hero1 before hero2
-        // Confirm that each add returns with its own hero
-        heroCollectionService
-          .add(hero1)
-          .subscribe((data) => expect(data).toEqual(hero1));
+      const results = Promise.all([
+        firstValueFrom(heroCollectionService.add(hero1)),
+        firstValueFrom(heroCollectionService.add(hero2)),
+      ]);
 
-        heroCollectionService
-          .add(hero2)
-          .subscribe((data) => expect(data).toEqual(hero2));
-      }));
+      completeSave(hero2);
+      completeSave(hero1);
+
+      expect(await results).toEqual([hero1, hero2]);
+      expect(savedHeroes).toEqual([hero2, hero1]);
+    });
   }
 
   describe('selectors$', () => {
