@@ -144,6 +144,7 @@ export class GuideMenuService {
         link('Lifecycle', '/guide/component-store/lifecycle'),
         link('ComponentStore vs Store', '/guide/component-store/comparison'),
         link('Usage', '/guide/component-store/usage'),
+        link('Testing', '/guide/component-store/testing'),
       ]),
       section('Component', [
         link('Overview', '/guide/component'),
