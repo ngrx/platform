@@ -128,7 +128,30 @@ When an action is dispatched, _all registered reducers_ receive the action. Whet
 
 ## Registering root state
 
-The state of your application is defined as one large object. Registering reducer functions to manage parts of your state only defines keys with associated values in the object. To register the global `Store` within your application, use the `StoreModule.forRoot()` method with a map of key/value pairs that define your state. The `StoreModule.forRoot()` registers the global providers for your application, including the `Store` service you inject into your components and services to dispatch actions and select pieces of state.
+Register the global `Store` once in your application. For standalone Angular applications, use `provideStore()` in the application configuration and register root state with `provideState()`:
+
+<ngrx-code-example header="app.config.ts">
+
+```ts
+import { ApplicationConfig } from '@angular/core';
+import { provideStore, provideState } from '@ngrx/store';
+import { scoreboardReducer } from './reducers/scoreboard.reducer';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideStore(),
+    provideState({ name: 'game', reducer: scoreboardReducer }),
+  ],
+};
+```
+
+</ngrx-code-example>
+
+`provideStore()` registers the global providers, including the `Store` service. `provideState()` registers the reducer and its state key. Keeping these responsibilities separate makes it easier to add feature state later.
+
+### For NgModule-based applications
+
+For applications bootstrapped with `NgModule`, register the root state with `StoreModule.forRoot()`:
 
 <ngrx-code-example header="app.module.ts">
 
@@ -145,81 +168,11 @@ export class AppModule {}
 
 </ngrx-code-example>
 
-Registering states with `StoreModule.forRoot()` ensures that the states are defined upon application startup. In general, you register root states that always need to be available to all areas of your application immediately.
-
-### Using the Standalone API
-
-Registering the root store and state can also be done using the standalone APIs if you are bootstrapping an Angular application using standalone features.
-
-<ngrx-code-example header="main.ts">
-
-```ts
-import { bootstrapApplication } from '@angular/platform-browser';
-import { provideStore, provideState } from '@ngrx/store';
-
-import { AppComponent } from './app.component';
-import { scoreboardReducer } from './reducers/scoreboard.reducer';
-
-bootstrapApplication(AppComponent, {
-  providers: [
-    provideStore(),
-    provideState({ name: 'game', reducer: scoreboardReducer }),
-  ],
-});
-```
-
-</ngrx-code-example>
-
-<ngrx-docs-alert type="inform">
-
-**Note:** Although you can register reducers in the `provideStore()` function, we recommend keeping `provideStore()` empty and using the `provideState()` function to register feature states in the root `providers` array.
-
-</ngrx-docs-alert>
+Register root states that need to be available throughout the application immediately.
 
 ## Registering feature state
 
-Feature states behave in the same way root states do, but allow you to define them with specific feature areas in your application. Your state is one large object, and feature states register additional keys and values in that object.
-
-Looking at an example state object, you see how a feature state allows your state to be built up incrementally. Let's start with an empty state object.
-
-<ngrx-code-example header="app.module.ts">
-
-```ts
-import { NgModule } from '@angular/core';
-import { StoreModule } from '@ngrx/store';
-
-@NgModule({
-  imports: [StoreModule.forRoot({})],
-})
-export class AppModule {}
-```
-
-</ngrx-code-example>
-
-Using the Standalone API:
-
-<ngrx-code-example header="main.ts">
-
-```ts
-import { bootstrapApplication } from '@angular/platform-browser';
-import { provideStore } from '@ngrx/store';
-
-import { AppComponent } from './app.component';
-
-bootstrapApplication(AppComponent, {
-  providers: [provideStore()],
-});
-```
-
-</ngrx-code-example>
-
-This registers your application with an empty object for the root state.
-
-```json
-{}
-```
-
-Now use the `scoreboard` reducer with a feature `NgModule` named `ScoreboardModule` to register additional state.
+Feature states add keys and values to the global state object. The scoreboard reducer uses the `game` key:
 
 <ngrx-code-example header="scoreboard.reducer.ts">
 
@@ -229,36 +182,13 @@ export const scoreboardFeatureKey = 'game';
 
 </ngrx-code-example>
 
-<ngrx-code-example header="scoreboard.module.ts">
-
-```ts
-import { NgModule } from '@angular/core';
-import { StoreModule } from '@ngrx/store';
-import {
-  scoreboardFeatureKey,
-  scoreboardReducer,
-} from './reducers/scoreboard.reducer';
-
-@NgModule({
-  imports: [
-    StoreModule.forFeature(scoreboardFeatureKey, scoreboardReducer),
-  ],
-})
-export class ScoreboardModule {}
-```
-
-</ngrx-code-example>
-
-### Using the Standalone API
-
-Feature states are registered in the `providers` array of the route config.
+In standalone applications, register a feature at the route level when it should be loaded with that route:
 
 <ngrx-code-example header="game-routes.ts">
 
 ```ts
 import { Route } from '@angular/router';
 import { provideState } from '@ngrx/store';
-
 import {
   scoreboardFeatureKey,
   scoreboardReducer,
@@ -279,13 +209,78 @@ export const routes: Route[] = [
 
 </ngrx-code-example>
 
+For a feature that should be available as soon as the application starts, add `provideState()` to the application configuration instead:
+
+<ngrx-code-example header="app.config.ts">
+
+```ts
+import { ApplicationConfig } from '@angular/core';
+import { provideStore, provideState } from '@ngrx/store';
+import {
+  scoreboardFeatureKey,
+  scoreboardReducer,
+} from './reducers/scoreboard.reducer';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideStore(),
+    provideState({
+      name: scoreboardFeatureKey,
+      reducer: scoreboardReducer,
+    }),
+  ],
+};
+```
+
+</ngrx-code-example>
+
 <ngrx-docs-alert type="inform">
 
-**Note:** It is recommended to abstract a feature key string to prevent hardcoding strings when registering feature state and calling `createFeatureSelector`. Alternatively, you can use a [Feature Creator](guide/store/feature-creators) which automatically generates selectors for your feature state.
+**Note:** It is recommended to keep `provideStore()` empty and register feature reducers with `provideState()`.
 
 </ngrx-docs-alert>
 
-Add the `ScoreboardModule` to the `AppModule` to load the state eagerly.
+It is recommended to abstract a feature key string to prevent hardcoding strings when registering feature state and calling `createFeatureSelector`. Alternatively, use a [Feature Creator](guide/store/feature-creators), which automatically generates selectors for the feature state.
+
+### For NgModule-based applications
+
+For an application using `NgModule`, register an empty root state with `StoreModule.forRoot({})`:
+
+<ngrx-code-example header="app.module.ts">
+
+```ts
+import { NgModule } from '@angular/core';
+import { StoreModule } from '@ngrx/store';
+
+@NgModule({
+  imports: [StoreModule.forRoot({})],
+})
+export class AppModule {}
+```
+
+</ngrx-code-example>
+
+Register a feature reducer with `StoreModule.forFeature()` in a feature module:
+
+<ngrx-code-example header="scoreboard.module.ts">
+
+```ts
+import { NgModule } from '@angular/core';
+import { StoreModule } from '@ngrx/store';
+import {
+  scoreboardFeatureKey,
+  scoreboardReducer,
+} from './reducers/scoreboard.reducer';
+
+@NgModule({
+  imports: [StoreModule.forFeature(scoreboardFeatureKey, scoreboardReducer)],
+})
+export class ScoreboardModule {}
+```
+
+</ngrx-code-example>
+
+Import the feature module into the root module to load the feature state eagerly:
 
 <ngrx-code-example header="app.module.ts">
 
@@ -302,30 +297,7 @@ export class AppModule {}
 
 </ngrx-code-example>
 
-Using the Standalone API, register the feature state on application bootstrap:
-
-<ngrx-code-example header="main.ts">
-
-```ts
-import { bootstrapApplication } from '@angular/platform-browser';
-import { provideStore } from '@ngrx/store';
-
-import { AppComponent } from './app.component';
-import {
-  scoreboardFeatureKey,
-  scoreboardReducer,
-} from './reducers/scoreboard.reducer';
-
-bootstrapApplication(AppComponent, {
-  providers: [
-    provideStore({ [scoreboardFeatureKey]: scoreboardReducer }),
-  ],
-});
-```
-
-</ngrx-code-example>
-
-After the feature is loaded, the `game` key becomes a property in the object and is now managed in the state.
+After the feature is loaded, the `game` key becomes a property of the application state:
 
 ```json
 {
@@ -333,7 +305,7 @@ After the feature is loaded, the `game` key becomes a property in the object and
 }
 ```
 
-Whether your feature states are loaded eagerly or lazily depends on the needs of your application. You use feature states to build up your state object over time and through different feature areas.
+Whether feature states are loaded eagerly or lazily depends on the needs of your application. Feature states let you build up the state object over time and through different feature areas.
 
 ## Standalone API in module-based apps
 
