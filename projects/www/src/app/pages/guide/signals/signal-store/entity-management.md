@@ -444,7 +444,7 @@ export const TodosStore = signalStore(
       patchState(store, addEntity(todo, todoConfig));
     },
     removeTodo(todo: Todo): void {
-      patchState(store, removeEntity(todo, todoConfig));
+      patchState(store, removeEntity(todo.key, todoConfig));
     },
   }))
 );
