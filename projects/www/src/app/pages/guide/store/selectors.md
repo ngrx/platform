@@ -305,21 +305,38 @@ When projector results are collections with stable contents, a result comparator
 <ngrx-code-example header="selectors.ts">
 
 ```ts
-import { createSelectorFactory, resultMemoize } from '@ngrx/store';
+import {
+  createSelector,
+  createSelectorFactory,
+  resultMemoize,
+} from '@ngrx/store';
 
-function isCollectionResultEqual(a: unknown, b: unknown): boolean {
+export interface Filter {
+  by: string;
+}
+
+export interface State {
+  items: string[];
+  filter: Filter;
+}
+
+export const selectItems = (state: State) => state.items;
+export const selectFilter = (state: State) => state.filter;
+
+function isShallowArrayEqual(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
     return (
-      a.length === b.length && a.every((item) => b.includes(item))
+      a.length === b.length && a.every((item, i) => item === b[i])
     );
   }
   return a === b;
 }
 
 const createArrayResultSelector = createSelectorFactory((projector) =>
-  resultMemoize(projector, isCollectionResultEqual)
-);
+  resultMemoize(projector, isShallowArrayEqual)
+) as typeof createSelector;
 
+// MemoizedSelector<State, string[]>
 export const selectFilteredItems = createArrayResultSelector(
   selectItems,
   selectFilter,
@@ -330,7 +347,28 @@ export const selectFilteredItems = createArrayResultSelector(
 
 </ngrx-code-example>
 
-Additional memoization strategies (for example comparing selector arguments with a custom function) can pass a fully configured memoizer to `createSelectorFactory`, as described in the API reference for [`defaultMemoize`](api/store/defaultMemoize).
+`resultMemoize` reuses the previous result, but the projector still runs whenever an input reference changes. To skip running the projector when its inputs have equal contents, use [`defaultMemoize`](api/store/defaultMemoize). The second argument compares each projector input with the previous one, and its third argument compares the results:
+
+<ngrx-code-example header="selectors.ts">
+
+```ts
+import { createSelectorFactory, defaultMemoize } from '@ngrx/store';
+
+const createCollectionSelector = createSelectorFactory((projector) =>
+  defaultMemoize(projector, isShallowArrayEqual, isShallowArrayEqual)
+);
+
+export const selectFilteredItems = createCollectionSelector(
+  selectItems,
+  selectFilter,
+  (items, filter) =>
+    items.filter((item) => item.startsWith(filter.by))
+);
+```
+
+</ngrx-code-example>
+
+`createSelectorFactory` accepts any function that returns a `MemoizedProjection` (`{ memoized, reset, setResult, clearResult }`), so you can also write a memoization strategy from scratch.
 
 ## Using Store Without Type Generic
 
