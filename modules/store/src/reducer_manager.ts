@@ -8,6 +8,7 @@ import {
   ActionReducerMap,
   StoreFeature,
 } from './models';
+import { isPlainObject } from './meta-reducers/utils';
 import { INITIAL_REDUCERS, INITIAL_STATE, REDUCER_FACTORY } from './tokens';
 import {
   createFeatureReducerFactory,
@@ -96,7 +97,27 @@ export class ReducerManager
   }
 
   private updateReducers(featureKeys: string[]) {
-    this.next(this.reducerFactory(this.reducers, this.initialState));
+    const reducers = this.reducers;
+    const reducer = this.reducerFactory(reducers, this.initialState);
+
+    // `combineReducers` keeps the previous state object when no slice changes,
+    // so the state of a removed reducer would stay until another slice changes.
+    this.next((state: any, action: Action) => {
+      const nextState = reducer(state, action);
+
+      if (action.type !== UPDATE || !isPlainObject(nextState)) {
+        return nextState;
+      }
+
+      const { features = [] } = action as Action & { features?: string[] };
+
+      return features
+        .filter((key) => !(key in reducers) && key in nextState)
+        .reduce<Record<string, any>>(
+          (result, key) => omit(result, key),
+          nextState
+        );
+    });
     this.dispatcher.next(<Action>{
       type: UPDATE,
       features: featureKeys,

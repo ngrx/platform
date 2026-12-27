@@ -1,7 +1,9 @@
 import {
   createEnvironmentInjector,
+  createNgModule,
   EnvironmentInjector,
   InjectionToken,
+  NgModule,
   runInInjectionContext,
   signal,
 } from '@angular/core';
@@ -349,6 +351,35 @@ describe('ngRx Store', () => {
         });
       }));
 
+    it('should remove the state of a removed reducer immediately', () => {
+      let latest: any;
+      store.subscribe((state) => (latest = state));
+
+      store.addReducer(key, counterReducer);
+      expect(latest).toEqual({
+        counter1: 0,
+        counter2: 1,
+        counter3: 0,
+        [key]: 0,
+      });
+
+      store.removeReducer(key);
+      expect(latest).toEqual({ counter1: 0, counter2: 1, counter3: 0 });
+    });
+
+    it('should start a re-added reducer from its initial state', () => {
+      let latest: any;
+      store.subscribe((state) => (latest = state));
+
+      store.addReducer(key, counterReducer);
+      store.dispatch({ type: INCREMENT });
+      expect(latest[key]).toBe(1);
+
+      store.removeReducer(key);
+      store.addReducer(key, counterReducer);
+      expect(latest[key]).toBe(0);
+    });
+
     it('should dispatch an update reducers action when a reducer is added', () => {
       store.addReducer(key, counterReducer);
       expect(reducerManagerDispatcherSpy).toHaveBeenCalledWith({
@@ -442,6 +473,25 @@ describe('ngRx Store', () => {
         type: UPDATE,
         features: ['feature1', 'feature2'],
       });
+    });
+
+    it('should remove the state of a feature when its module is destroyed', () => {
+      @NgModule({
+        imports: [StoreModule.forFeature('feature1', counterReducer)],
+      })
+      class FeatureModule {}
+
+      let latest: any;
+      TestBed.inject(Store).subscribe((state) => (latest = state));
+
+      const moduleRef = createNgModule(
+        FeatureModule,
+        TestBed.inject(EnvironmentInjector)
+      );
+      expect(latest).toEqual({ feature1: 0 });
+
+      moduleRef.destroy();
+      expect(latest).toEqual({});
     });
 
     function createFeature({ key }: { key: string }) {
