@@ -34,6 +34,7 @@ import {
   isDevMode,
   Signal,
   computed,
+  untracked,
   type ValueEqualityFn,
   type CreateComputedOptions,
 } from '@angular/core';
@@ -85,13 +86,17 @@ export class ComponentStore<T extends object> implements OnDestroy {
   private isInitialized = false;
   // Needs to be after destroy$ is declared because it's used in select.
   readonly state$: Observable<T> = this.select((s) => s);
-  readonly state: Signal<T> = toSignal(
-    this.stateSubject$.pipe(takeUntil(this.destroy$)),
-    { requireSync: false, manualCleanup: true }
-  ) as Signal<T>;
+  readonly state: Signal<T>;
   private ɵhasProvider = false;
 
   constructor(@Optional() @Inject(INITIAL_STATE_TOKEN) defaultState?: T) {
+    // `initState` is deferred while `queueScheduler` is flushing, so the signal
+    // starts with the default state (`null` if the token is not provided).
+    this.state = toSignal(this.stateSubject$.pipe(takeUntil(this.destroy$)), {
+      initialValue: (defaultState || undefined) as T,
+      manualCleanup: true,
+    });
+
     // State can be initialized either through constructor or setState.
     if (defaultState) {
       this.initState(defaultState);
@@ -214,6 +219,11 @@ export class ComponentStore<T extends object> implements OnDestroy {
       | Observable<Partial<T>>
       | ((state: T) => Partial<T>)
   ): void {
+    if (typeof partialStateOrUpdaterFn === 'function') {
+      // Do not patch from a default state that is still queued.
+      this.assertStateIsInitialized();
+    }
+
     const patchedState =
       typeof partialStateOrUpdaterFn === 'function'
         ? partialStateOrUpdaterFn(this.get())
@@ -228,6 +238,12 @@ export class ComponentStore<T extends object> implements OnDestroy {
   protected get(): T;
   protected get<R>(projector: (s: T) => R): R;
   protected get<R>(projector?: (s: T) => R): R | T {
+    // The default state can still be queued, but the signal already has it.
+    const queuedState = this.isInitialized ? undefined : untracked(this.state);
+    if (queuedState) {
+      return projector ? projector(queuedState) : queuedState;
+    }
+
     this.assertStateIsInitialized();
     let value: R | T;
 
