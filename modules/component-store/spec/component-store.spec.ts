@@ -263,6 +263,39 @@ describe('Component Store', () => {
         }).not.toThrow();
       }
     );
+
+    it(
+      'makes the initial state immediately readable when ComponentStore' +
+        ' is created within queueScheduler',
+      () => {
+        class Store extends ComponentStore<{ count: number }> {
+          readonly fromGet = this.get().count;
+          readonly fromSignal = this.selectSignal((s) => s.count)();
+        }
+        let store: Store | undefined;
+
+        queueScheduler.schedule(() => {
+          store = new Store({ count: 1 });
+        });
+
+        expect(store!.fromGet).toBe(1);
+        expect(store!.fromSignal).toBe(1);
+      }
+    );
+
+    it(
+      'throws an Error when patchState with a function/callback is called' +
+        ' while the initial state is still queued',
+      () => {
+        queueScheduler.schedule(() => {
+          const componentStore = new ComponentStore({ count: 1 });
+
+          expect(() => {
+            componentStore.patchState(({ count }) => ({ count: count + 1 }));
+          }).toThrow('ComponentStore has not been initialized yet.');
+        });
+      }
+    );
   });
 
   describe('updates the state', () => {
@@ -1934,6 +1967,31 @@ describe('Component Store', () => {
       state.store.setState({ init: false });
 
       expect(state.store.logs.length).toBe(0);
+    });
+
+    it('should call the OnInitState lifecycle hook after updates that are already queued', () => {
+      const parentStore = new ComponentStore({ id: 0 });
+      let parentId: number | undefined;
+
+      @Injectable()
+      class ChildStore extends ComponentStore<object> implements OnStateInit {
+        constructor() {
+          super({ page: 1 });
+        }
+
+        ngrxOnStateInit() {
+          parentId = parentStore.state().id;
+        }
+      }
+
+      queueScheduler.schedule(() => {
+        parentStore.patchState({ id: 7 });
+        Injector.create({
+          providers: [provideComponentStore(ChildStore)],
+        }).get(ChildStore);
+      });
+
+      expect(parentId).toBe(7);
     });
 
     it('works with multiple stores where one extends the other', () => {
