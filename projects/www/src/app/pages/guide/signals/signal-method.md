@@ -77,13 +77,14 @@ export class Numbers {
 `signalMethod` uses an `effect` internally to track the Signal changes.
 By default, the `effect` runs in the injection context of the caller. In the example above, that is the `Numbers` component. That means, that the `effect` is automatically cleaned up when the component is destroyed.
 
-If the call happens outside an injection context, then the injector of the `signalMethod` is used. This would be the case, if `logDoubledNumber` runs in `ngOnInit`:
+When `signalMethod` is called with a Signal or a computation function outside an injection context, for example in `ngOnInit`, it's necessary to explicitly provide an injector:
 
 ```ts
 @Component({
   /* ... */
 })
 export class Numbers implements OnInit {
+  readonly injector = inject(Injector);
   readonly logDoubledNumber = signalMethod<number>((num) => {
     const double = num * 2;
     console.log(double);
@@ -91,15 +92,14 @@ export class Numbers implements OnInit {
 
   ngOnInit(): void {
     const value = signal(2);
-    // 👇 Uses the injection context of the `Numbers` component.
-    this.logDoubledNumber(value);
+    // 👇 Providing the `Numbers` component injector
+    // to ensure cleanup on component destroy.
+    this.logDoubledNumber(value, { injector: this.injector });
   }
 }
 ```
 
-Even though `logDoubledNumber` is called outside an injection context, automatic cleanup occurs when the `Numbers` component is destroyed, since `logDoubledNumber` was created within the component's injection context.
-
-However, when creating a `signalMethod` in an ancestor injection context, the cleanup behavior is different:
+If no injector is provided, the injector of the `signalMethod` is used as a fallback. This is a problem when the `signalMethod` is created in an ancestor injection context:
 
 ```ts
 @Injectable({ providedIn: 'root' })
@@ -118,7 +118,7 @@ export class Numbers implements OnInit {
 
   ngOnInit(): void {
     const value = signal(2);
-    // 👇 Uses the injection context of the `NumbersService`, which is root.
+    // ❌ Falls back to the injector of the `NumbersService`, which is root.
     this.numbersService.logDoubledNumber(value);
   }
 }
@@ -208,7 +208,7 @@ export class Numbers {
 However, `signalMethod` offers three distinctive advantages over `effect`:
 
 - **Flexible Input**: The input argument can be a static value, not just a Signal or a computation function. Additionally, the processor function can be called multiple times with different inputs.
-- **No Injection Context Required**: Unlike an `effect`, which requires an injection context or an Injector, `signalMethod`'s "processor function" can be called without an injection context.
+- **No Injection Context Required for Static Values**: Unlike an `effect`, which always requires an injection context or an Injector, `signalMethod` can be called with a static value outside an injection context.
 - **Explicit Tracking**: Only the provided Signal or Signals used inside the computation function are tracked, while Signals within the "processor function" stay untracked.
 
 ## `signalMethod` compared to `rxMethod`
